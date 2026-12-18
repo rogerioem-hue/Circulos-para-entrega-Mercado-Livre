@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f6fed">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<title>Círculos de Cores</title>
+<style>
+:root{--bg:#f5f6f8;--fg:#1c2230;--muted:#5d6678;--card:#fff;--line:#d9dde5;--blue:#2f6fed;--green:#22a559;--yellow:#f2c200;--red:#e5383b}
+@media (prefers-color-scheme:dark){:root{--bg:#12151c;--fg:#e8ebf2;--muted:#9aa3b5;--card:#1b2030;--line:#2c3348;--blue:#4a82f5;--green:#2fbf6b;--yellow:#f5c914;--red:#f25558}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom,0)}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top,0)) 12px 10px}
+.tot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.tot div{border-radius:10px;color:#fff;text-align:center;padding:6px 2px;font-size:.72rem;line-height:1.2}
+.tot b{display:block;font-size:1.25rem}
+.tot .y{color:#2a2400}
+.bar{display:flex;gap:6px}
+.bar button{flex:1;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:9px 4px;border-radius:10px;font-size:.85rem}
+.bar .p{background:var(--blue);border-color:var(--blue);color:#fff}
+#msg{font-size:.78rem;color:var(--muted);min-height:1.1em;margin-top:6px;text-align:center}
+main{padding:12px}
+.grid{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
+.c{aspect-ratio:1;border-radius:50%;border:0;padding:0;color:#fff;font-weight:700;font-size:clamp(.5rem,2.4vw,.9rem);background:var(--blue)}
+.c:active{transform:scale(.9)}
+.s1{background:var(--green)}.s2{background:var(--yellow);color:#2a2400}.s3{background:var(--red)}
+</style>
+</head>
+<body>
+<header>
+<div class="tot">
+<div style="background:var(--blue)">Azul<b id="n0">100</b></div>
+<div style="background:var(--green)">Verde<b id="n1">0</b></div>
+<div class="y" style="background:var(--yellow)">Amarelo<b id="n2">0</b></div>
+<div style="background:var(--red)">Vermelho<b id="n3">0</b></div>
+</div>
+<div class="bar">
+<button class="p" id="save">Salvar</button>
+<button id="load">Carregar</button>
+<button id="reset">Reiniciar</button>
+</div>
+<div id="msg"></div>
+</header>
+<main><div class="grid" id="grid"></div></main>
+<script>
+const N=100,names=["azul","verde","amarelo","vermelho"];
+let state=new Array(N).fill(0);
+const grid=document.getElementById("grid"),msg=document.getElementById("msg"),btns=[];
+const say=t=>msg.textContent=t;
+for(let i=0;i<N;i++){
+  const b=document.createElement("button");
+  b.className="c";b.textContent=String(i+1).padStart(2,"0");
+  b.onclick=()=>{state[i]=(state[i]+1)%4;paint(i);totals();say("")};
+  grid.appendChild(b);btns.push(b);
+}
+function paint(i){btns[i].className="c"+(state[i]?" s"+state[i]:"");btns[i].setAttribute("aria-label","Círculo "+(i+1)+", "+names[state[i]])}
+function totals(){for(let k=0;k<4;k++)document.getElementById("n"+k).textContent=state.filter(v=>v===k).length}
+function paintAll(){for(let i=0;i<N;i++)paint(i);totals()}
+
+// Banco de dados local (IndexedDB), guardado no armazenamento do próprio app
+function db(){return new Promise((ok,err)=>{
+  const r=indexedDB.open("circulos-db",1);
+  r.onupgradeneeded=()=>r.result.createObjectStore("estado");
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>err(r.error);
+})}
+async function dbSet(v){const d=await db();return new Promise((ok,err)=>{
+  const t=d.transaction("estado","readwrite");t.objectStore("estado").put({circulos:v,salvoEm:new Date().toISOString()},"atual");
+  t.oncomplete=ok;t.onerror=()=>err(t.error)})}
+async function dbGet(){const d=await db();return new Promise((ok,err)=>{
+  const q=d.transaction("estado").objectStore("estado").get("atual");
+  q.onsuccess=()=>ok(q.result);q.onerror=()=>err(q.error)})}
+function valid(a){return Array.isArray(a)&&a.length===N&&a.every(v=>v>=0&&v<=3)}
+async function load(auto){
+  try{const r=await dbGet();
+    if(r&&valid(r.circulos)){state=r.circulos;paintAll();say((auto?"Último estado carregado":"Estado carregado")+" ("+new Date(r.salvoEm).toLocaleString("pt-BR")+")")}
+    else if(!auto)say("Nenhum estado salvo.")
+  }catch(e){say("Erro ao ler o banco de dados.")}
+}
+document.getElementById("save").onclick=async()=>{try{await dbSet(state);say("Estado salvo no banco de dados do app.")}catch(e){say("Erro ao salvar.")}};
+document.getElementById("load").onclick=()=>load(false);
+document.getElementById("reset").onclick=()=>{state.fill(0);paintAll();say("Tudo voltou para azul.")};
+paintAll();load(true);
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
